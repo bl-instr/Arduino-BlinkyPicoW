@@ -16,6 +16,9 @@ BlinkyPicoWMqtt::BlinkyPicoWMqtt(PubSubClient* pmqttClient)
 }
 void BlinkyPicoWMqtt::begin(int chattyCathy, int commLEDPin, int resetButtonPin, boolean useFlashStorage, size_t cubeSetting, size_t cubeReading)
 {
+  m_initSettings = true;
+  m_mqttDataHeader.state = 1;
+  m_mqttConnected = false;
   m_chattyCathy = false;
   if (chattyCathy > 0) m_chattyCathy = true;
   m_commLEDPin = commLEDPin;
@@ -356,7 +359,12 @@ void BlinkyPicoWMqtt::setup_wifi()
 void BlinkyPicoWMqtt::checkMqttConnection() 
 {
   boolean connected = m_pmqttClient->connected();
-  if (connected) return;
+  if (connected) 
+  {
+    m_mqttConnected = true;
+    return;
+  }
+  m_mqttConnected = false;
   if (m_chattyCathy) 
   {
     Serial.println();
@@ -392,12 +400,14 @@ void BlinkyPicoWMqtt::checkMqttConnection()
     {
       if (m_chattyCathy) Serial.println("    MQTT connected");
       m_pmqttClient->subscribe(m_mqttSubscribeTopic.c_str());
+      m_mqttConnected = true;
 //      m_pmqttClient->publish(m_mqttPublishTopic.c_str(),"hello world");
  
       return;
     }
     else
-    { 
+    {
+      m_mqttConnected = false; 
       m_wifiStatus =  WiFi.status();
       if (m_wifiStatus != WL_CONNECTED)
       {
@@ -867,6 +877,7 @@ String BlinkyPicoWMqtt::replaceHtmlEscapeChar(String inString)
 }
 boolean BlinkyPicoWMqtt::publishCubeData(uint8_t* pcubeSetting, uint8_t* pcubeReading, boolean forceArchiveData)
 {
+  if (!m_mqttConnected) return false;
   if (m_cubeHasDataToRead) return false;
   if (m_pcubeDataSend == nullptr) return false;
 
@@ -921,6 +932,7 @@ void BlinkyPicoWMqtt::subscribeCubeData(char* topic, byte* payload, unsigned int
 }
 boolean BlinkyPicoWMqtt::retrieveCubeSetting(uint8_t* pcubeSetting)
 {
+  if (!m_mqttConnected) return false;
   if (!m_mqttHasDataToRead) return false;
   uint8_t* memPtr = m_pcubeDataRecv + m_sizeofMqttDataHeader;
   uint8_t* datPtr = pcubeSetting;

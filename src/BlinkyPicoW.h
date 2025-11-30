@@ -9,6 +9,7 @@ BlinkyPicoWMqtt BlinkyPicoW(&g_mqttClient);
 void setupBlinky();
 void setupCube();
 void loopCube();
+boolean setup1Done = false;
 
 void setup() 
 {
@@ -22,10 +23,11 @@ void loop()
 void setup1() 
 {
   setupCube();
+  setup1Done = true;
 }
 void loop1() 
 {
-  loopCube();
+  if (setup1Done) loopCube();
 }
 void mqttSubscribe(char* topic, byte* payload, unsigned int length)
 {

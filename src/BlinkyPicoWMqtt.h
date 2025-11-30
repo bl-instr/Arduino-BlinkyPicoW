@@ -45,6 +45,7 @@ class BlinkyPicoWMqtt
     volatile boolean        m_mqttHasDataToRead = true;
     volatile boolean        m_forceArchiveData = true;
     volatile boolean        m_initSettings = true;
+    volatile boolean        m_mqttConnected = false;
     uint8_t*                m_pcubeDataSend = nullptr;
     uint8_t*                m_pcubeDataRecv = nullptr;
     size_t                  m_sizeofCubeSetting;
