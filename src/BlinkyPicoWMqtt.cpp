@@ -103,6 +103,50 @@ void BlinkyPicoWMqtt::begin(int chattyCathy, int commLEDPin, int resetButtonPin,
       if (m_chattyCathy) Serial.println("file open failed");
     }
   }
+  else
+  {
+    if (m_chattyCathy) Serial.println("    Writing creds.txt file");
+    LittleFS.begin();
+    File file = LittleFS.open("/creds.txt", "w");
+    if (file) 
+    {
+      String line = "";
+      line = "{" + m_ssid + "}";
+      file.println(line);
+      line = "{" + m_wifiPassword + "}";
+      file.println(line);
+      line = "{" + m_mqttServer + "}";
+      file.println(line);
+      line = "{" + m_mqttUsername + "}";
+      file.println(line);
+      line = "{" + m_mqttPassword + "}";
+      file.println(line);
+      line = "{" + m_box + "}";
+      file.println(line);
+      line = "{" + m_trayType + "}";
+      file.println(line);
+      line = "{" + m_trayName + "}";
+      file.println(line);
+      line = "{" + m_cubeType + "}";
+      file.println(line);
+      file.println("");
+      file.println("");
+      file.println("");
+      file.close();
+      if (m_chattyCathy) 
+      {
+        Serial.println("    File writing complete.");
+      }
+    }
+    else
+    {
+      if (m_chattyCathy) 
+      {
+        Serial.println("    File failed to open.");
+      }
+    }
+}
+
   m_mqttSubscribeTopic = m_box + "/" + m_cubeType + "/" + m_trayType + "/" + m_trayName + "/setting";
   m_mqttPublishTopic   = m_box + "/" + m_cubeType + "/" + m_trayType + "/" + m_trayName + "/reading";
   if (m_chattyCathy)
