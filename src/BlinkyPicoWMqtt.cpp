@@ -560,7 +560,7 @@ void BlinkyPicoWMqtt::loop()
     m_mqttDataHeader.forceArchiveData = 0;
     if(m_forceArchiveData) m_mqttDataHeader.forceArchiveData = 1;
     m_mqttDataHeader.watchdog = m_mqttDataHeader.watchdog + 1;
-    if (m_mqttDataHeader.watchdog > 65534) m_mqttDataHeader.watchdog = 0;
+    if (m_mqttDataHeader.watchdog > 32765) m_mqttDataHeader.watchdog = 0;
     
     WiFi.BSSID(m_mqttDataHeader.routerMac);
     
