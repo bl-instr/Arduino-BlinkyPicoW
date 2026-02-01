@@ -17,7 +17,7 @@
 #define MQTT_SOCKETTIMEOUT             4
 #define MQTT_PORT                   1883
 #define MQTT_RETRY                  3000
-#define ROUTER_DELAY                4000
+#define ROUTER_DELAY                10000
 
 struct BlinkyPicoWMqttDataHeader
 {

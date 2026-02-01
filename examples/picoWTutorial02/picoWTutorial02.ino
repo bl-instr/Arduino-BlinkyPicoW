@@ -45,6 +45,7 @@ void setupBlinky()
   BlinkyPicoW.setMqttPort(1883);
   BlinkyPicoW.setMqttLedFlashMs(100);
   BlinkyPicoW.setHdwrWatchdogMs(8000);
+  BlinkyPicoW.setRouterDelay(10000);
 
   BlinkyPicoW.begin(BLINKY_DIAG, COMM_LED_PIN, RST_BUTTON_PIN, useFlashStorage, sizeof(setting), sizeof(reading));
 }
