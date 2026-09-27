@@ -93,7 +93,7 @@ class BlinkyPicoWMqtt
     boolean         publishCubeData(uint8_t* pcubeSetting, uint8_t* pcubeReading, boolean forceArchiveData);
     void            subscribeCubeData(char* topic, byte* payload, unsigned int length);
     boolean         retrieveCubeSetting(uint8_t* pcubeSetting);
-    
+    boolean         retrieveCubeSetting(uint8_t* pcubeSetting, uint8_t* pcubeReadingLow, uint8_t* pcubeReadingHigh);    
     void            setSsid(String ssid){m_ssid = String(ssid);};
     void            setWifiPassword(String wifiPassword){m_wifiPassword = String(wifiPassword);};
     void            setMqttServer(String mqttServer){m_mqttServer = String(mqttServer);};
@@ -110,8 +110,8 @@ class BlinkyPicoWMqtt
     void            setHdwrWatchdogMs(uint32_t hdwrWatchdogMs){m_hdwrWatchdogMs = hdwrWatchdogMs;};
     void            setRouterDelay(int routerDelay){m_routerDelay = routerDelay;};
     boolean         isWiFiConnected(){if (m_wifiStatus == WL_CONNECTED) return true; return false;};
-    
-};
+    boolean         isInitialized();    
 
+};
 
 #endif

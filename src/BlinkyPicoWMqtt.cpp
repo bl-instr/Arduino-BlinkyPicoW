@@ -35,9 +35,10 @@ void BlinkyPicoWMqtt::begin(int chattyCathy, int commLEDPin, int resetButtonPin,
 
   m_sizeofCubeSetting = cubeSetting;
   m_sizeofCubeReading = cubeReading;
-  size_t sizeOfTransferData = m_sizeofCubeSetting + m_sizeofCubeReading + m_sizeofMqttDataHeader;
-  m_pcubeDataSend = new (std::nothrow) uint8_t [sizeOfTransferData];
-  m_pcubeDataRecv = new (std::nothrow) uint8_t [sizeOfTransferData];
+  size_t sizeOfSendData = m_sizeofCubeSetting + m_sizeofCubeReading + m_sizeofMqttDataHeader;
+  size_t sizeOfRecvData = m_sizeofCubeSetting + 2 * m_sizeofCubeReading + m_sizeofMqttDataHeader;
+  m_pcubeDataSend = new (std::nothrow) uint8_t [sizeOfSendData];
+  m_pcubeDataRecv = new (std::nothrow) uint8_t [sizeOfRecvData];
 
   m_cubeHasDataToRead = false;
   m_mqttHasDataToRead = false;
@@ -55,8 +56,11 @@ void BlinkyPicoWMqtt::begin(int chattyCathy, int commLEDPin, int resetButtonPin,
   {
     Serial.println("");
     Serial.println("Beginning blinkyPicoW");
-    Serial.print("Size of transfer data: ");
-    Serial.print(sizeOfTransferData);
+    Serial.print("Size of Send data: ");
+    Serial.print(sizeOfSendData);
+    Serial.println(" bytes");
+    Serial.print("Size of Recv data: ");
+    Serial.print(sizeOfRecvData);
     Serial.println(" bytes");
   }
   if ((m_pcubeDataSend == nullptr) || (m_pcubeDataRecv == nullptr))
@@ -904,7 +908,7 @@ boolean BlinkyPicoWMqtt::publishCubeData(uint8_t* pcubeSetting, uint8_t* pcubeRe
 void BlinkyPicoWMqtt::subscribeCubeData(char* topic, byte* payload, unsigned int length) 
 {
   if (m_mqttHasDataToRead) return;
-  unsigned int dataLength = m_sizeofMqttDataHeader + m_sizeofCubeSetting + m_sizeofCubeReading;
+  unsigned int dataLength = m_sizeofMqttDataHeader + m_sizeofCubeSetting + 2 * m_sizeofCubeReading;
   if (dataLength != length) return;
   uint8_t* memPtr = m_pcubeDataRecv;
   uint8_t* datPtr = (uint8_t*) payload;
@@ -946,3 +950,41 @@ boolean BlinkyPicoWMqtt::retrieveCubeSetting(uint8_t* pcubeSetting)
   m_initSettings = false;
   return true;
 }
+boolean BlinkyPicoWMqtt::retrieveCubeSetting(uint8_t* pcubeSetting, uint8_t* pcubeReadingLow, uint8_t* pcubeReadingHigh)
+{
+  if (!m_mqttConnected) return false;
+  if (!m_mqttHasDataToRead) return false;
+  uint8_t* memPtr = m_pcubeDataRecv + m_sizeofMqttDataHeader;
+  uint8_t* datPtr = pcubeSetting;
+  for (int ii = 0; ii < m_sizeofCubeSetting; ++ii)
+  {
+    *datPtr = *memPtr;
+    ++memPtr;
+    ++datPtr;
+  }
+  datPtr = pcubeReadingLow;
+  for (int ii = 0; ii < m_sizeofCubeReading; ++ii)
+  {
+    *datPtr = *memPtr;
+    ++memPtr;
+    ++datPtr;
+  }
+  datPtr = pcubeReadingHigh;
+  for (int ii = 0; ii < m_sizeofCubeReading; ++ii)
+  {
+    *datPtr = *memPtr;
+    ++memPtr;
+    ++datPtr;
+  }
+  m_mqttHasDataToRead = false;
+  m_initSettings = false;
+  return true;
+}
+boolean BlinkyPicoWMqtt::isInitialized()
+{
+    return !m_initSettings;
+}
+
+
+
+
