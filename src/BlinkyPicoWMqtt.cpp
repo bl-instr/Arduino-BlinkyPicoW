@@ -229,6 +229,7 @@ void BlinkyPicoWMqtt::setup_wifi()
   while (itry < MAX_NO_CONNECTION_ATTEMPTS)
   {
     itry = itry + 1;
+    m_wifiTry = itry;
     if (m_chattyCathy)
     {
       Serial.print("    Attempt: ");
@@ -287,17 +288,17 @@ void BlinkyPicoWMqtt::setup_wifi()
     if (m_chattyCathy) Serial.println("");
     setCommLEDPin(false);
     m_wifiStatus =  WiFi.status();
-    if (m_chattyCathy )
+    if (m_wifiStatus != WL_CONNECTED)
     {
-      if (m_wifiStatus != WL_CONNECTED)
-      {
-        Serial.println("    Wifi not connected.");
-        Serial.println("");
-      }
-      else
-      {
+        if (m_chattyCathy )
+        {
+            Serial.println("    Wifi not connected.");
+            Serial.println("");
+        }
+    }
+    else
+    {
         itry = MAX_NO_CONNECTION_ATTEMPTS + 1;
-      }
     }
   }
   if (m_chattyCathy) Serial.println("");
@@ -379,6 +380,7 @@ void BlinkyPicoWMqtt::checkMqttConnection()
   while (itry < MAX_NO_CONNECTION_ATTEMPTS)
   {
     itry = itry + 1;
+    m_mqttTry = itry;
     if (m_chattyCathy) 
     {
       Serial.print("    Attempt: ");

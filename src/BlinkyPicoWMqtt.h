@@ -6,7 +6,7 @@
 #include <PubSubClient.h>
 #include <LittleFS.h>
 
-#define MAX_NO_CONNECTION_ATTEMPTS     5
+#define MAX_NO_CONNECTION_ATTEMPTS     4
 #define STARTUP_DELAY               5000
 #define WIFI_WAIT                  20000
 #define HDWR_WATCHDOG_MS            8000
@@ -46,6 +46,8 @@ class BlinkyPicoWMqtt
     volatile boolean        m_forceArchiveData = true;
     volatile boolean        m_initSettings = true;
     volatile boolean        m_mqttConnected = false;
+    volatile int            m_wifiTry = 0;
+    volatile int            m_mqttTry = 0;
     uint8_t*                m_pcubeDataSend = nullptr;
     uint8_t*                m_pcubeDataRecv = nullptr;
     size_t                  m_sizeofCubeSetting;
@@ -110,8 +112,10 @@ class BlinkyPicoWMqtt
     void            setHdwrWatchdogMs(uint32_t hdwrWatchdogMs){m_hdwrWatchdogMs = hdwrWatchdogMs;};
     void            setRouterDelay(int routerDelay){m_routerDelay = routerDelay;};
     boolean         isWiFiConnected(){if (m_wifiStatus == WL_CONNECTED) return true; return false;};
-    boolean         isInitialized();    
-
+    int             getWifiTry(){return m_wifiTry;};
+    int             getMqttTry(){return m_mqttTry;};
+    boolean         isInitialized();   
+    boolean         isMqttConnected(){return m_mqttConnected;}; 
 };
 
 #endif
