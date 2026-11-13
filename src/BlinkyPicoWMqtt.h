@@ -7,7 +7,7 @@
 #include <LittleFS.h>
 
 #define MAX_NO_CONNECTION_ATTEMPTS     4
-#define STARTUP_DELAY               5000
+#define STARTUP_DELAY               1000
 #define WIFI_WAIT                  20000
 #define HDWR_WATCHDOG_MS            8000
 #define DEBOUNCE_TIME                 20
@@ -71,7 +71,7 @@ class BlinkyPicoWMqtt
     unsigned long           m_lastMqttPublishTime = 0;
     int                     m_mqttLedFlashMs = MQTT_LED_FLASH_MS;
 
-    boolean                 m_wifiAccessPointMode = false;
+    volatile boolean        m_wifiAccessPointMode = false;
     boolean                 m_webPageServed = false;
     boolean                 m_webPageRead = false;
     WiFiServer*             m_wifiServer;
@@ -116,6 +116,7 @@ class BlinkyPicoWMqtt
     int             getMqttTry(){return m_mqttTry;};
     boolean         isInitialized();   
     boolean         isMqttConnected(){return m_mqttConnected;}; 
+    boolean         isWifiAccessPointMode(){return m_wifiAccessPointMode;}; 
 };
 
 #endif
