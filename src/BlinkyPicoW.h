@@ -2,8 +2,7 @@
 #define BlinkyPicoW_h
 bool core1_separate_stack = true;
 #include "BlinkyPicoWMqtt.h"
-WiFiClient g_wifiClient;
-PubSubClient g_mqttClient(g_wifiClient);
+PubSubClient g_mqttClient(secureClient);
 
 BlinkyPicoWMqtt BlinkyPicoW(&g_mqttClient);
 void setupBlinky();

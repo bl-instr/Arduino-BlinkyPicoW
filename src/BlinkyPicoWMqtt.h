@@ -5,6 +5,11 @@
 #include <WiFi.h>
 #include <PubSubClient.h>
 #include <LittleFS.h>
+#include <WiFiClientSecure.h>
+
+extern BearSSL::WiFiClientSecure secureClient;
+extern BearSSL::PublicKey* brokerKey;
+extern WiFiClient g_wifiClient;
 
 #define MAX_NO_CONNECTION_ATTEMPTS     4
 #define STARTUP_DELAY               1000
@@ -15,7 +20,7 @@
 #define MQTT_LED_FLASH_MS            100
 #define MQTT_KEEP_ALIVE               15
 #define MQTT_SOCKETTIMEOUT             4
-#define MQTT_PORT                   1883
+#define MQTT_PORT                   8883
 #define MQTT_RETRY                  3000
 #define ROUTER_DELAY                10000
 
@@ -31,7 +36,6 @@ void mqttSubscribe(char* topic, byte* payload, unsigned int length);
 class BlinkyPicoWMqtt
 {
   private:
-    boolean                 m_useFlashStorage = true;
     volatile int            m_wifiStatus = 0;
     int                     m_commLEDPin = LED_BUILTIN;
     boolean                 m_commLEDState = false;
@@ -62,7 +66,8 @@ class BlinkyPicoWMqtt
     String                  m_box = "box";
     String                  m_trayType = "trayType";
     String                  m_trayName = "trayName";
-    String                  m_cubeType = "cube";
+    String                  m_cubeType = "";
+    bool                    m_mqttReady = false;
 
     String                  m_mqttPublishTopic;
     String                  m_mqttSubscribeTopic;
@@ -91,24 +96,14 @@ class BlinkyPicoWMqtt
   public:
     BlinkyPicoWMqtt(PubSubClient* pmqttClient);
     void            loop();
-    void            begin(int chattyCathy, int commLEDPin, int resetButtonPin, boolean useFlashStorage, size_t cubeSetting, size_t cubeReading);
+    void            begin(int chattyCathy, int commLEDPin, int resetButtonPin, size_t cubeSetting, size_t cubeReading);
     boolean         publishCubeData(uint8_t* pcubeSetting, uint8_t* pcubeReading, boolean forceArchiveData);
     void            subscribeCubeData(char* topic, byte* payload, unsigned int length);
     boolean         retrieveCubeSetting(uint8_t* pcubeSetting);
     boolean         retrieveCubeSetting(uint8_t* pcubeSetting, uint8_t* pcubeReadingLow, uint8_t* pcubeReadingHigh);    
-    void            setSsid(String ssid){m_ssid = String(ssid);};
-    void            setWifiPassword(String wifiPassword){m_wifiPassword = String(wifiPassword);};
-    void            setMqttServer(String mqttServer){m_mqttServer = String(mqttServer);};
-    void            setMqttUsername(String mqttUsername){m_mqttUsername = String(mqttUsername);};
-    void            setMqttPassword(String mqttPassword){m_mqttPassword = String(mqttPassword);};
-    void            setBox(String box){m_box = String(box);};
-    void            setTrayType(String trayType){m_trayType = String(trayType);};
-    void            setTrayName(String trayName){m_trayName = String(trayName);};
-    void            setCubeType(String cubeType){m_cubeType = String(cubeType);};
     void            setMqttKeepAlive(uint16_t mqttKeepAlive){m_mqttKeepAlive = mqttKeepAlive;};
     void            setMqttSocketTimeout(uint16_t mqttSocketTimeout){m_mqttSocketTimeout = mqttSocketTimeout;};
     void            setMqttLedFlashMs(int mqttLedFlashMs){m_mqttLedFlashMs = mqttLedFlashMs;};
-    void            setMqttPort(int mqttPort){m_mqttPort = mqttPort;};
     void            setHdwrWatchdogMs(uint32_t hdwrWatchdogMs){m_hdwrWatchdogMs = hdwrWatchdogMs;};
     void            setRouterDelay(int routerDelay){m_routerDelay = routerDelay;};
     boolean         isWiFiConnected(){if (m_wifiStatus == WL_CONNECTED) return true; return false;};

@@ -1,5 +1,8 @@
 #include "Arduino.h"
 #include "BlinkyPicoWMqtt.h"
+BearSSL::WiFiClientSecure secureClient;
+BearSSL::PublicKey* brokerKey = nullptr;
+WiFiClient g_wifiClient;
 
 BlinkyPicoWMqtt::BlinkyPicoWMqtt(PubSubClient* pmqttClient)
 {
@@ -14,7 +17,7 @@ BlinkyPicoWMqtt::BlinkyPicoWMqtt(PubSubClient* pmqttClient)
     m_mqttDataHeader.routerMac[ii] = 0;
   }
 }
-void BlinkyPicoWMqtt::begin(int chattyCathy, int commLEDPin, int resetButtonPin, boolean useFlashStorage, size_t cubeSetting, size_t cubeReading)
+void BlinkyPicoWMqtt::begin(int chattyCathy, int commLEDPin, int resetButtonPin, size_t cubeSetting, size_t cubeReading)
 {
   m_initSettings = true;
   m_mqttDataHeader.state = 1;
@@ -29,7 +32,6 @@ void BlinkyPicoWMqtt::begin(int chattyCathy, int commLEDPin, int resetButtonPin,
   { 
     pinMode(m_resetButtonPin, INPUT);
   }
-  m_useFlashStorage = useFlashStorage;
 
   rp2040.wdt_begin(m_hdwrWatchdogMs);
 
@@ -67,92 +69,77 @@ void BlinkyPicoWMqtt::begin(int chattyCathy, int commLEDPin, int resetButtonPin,
   {
     if (m_chattyCathy) Serial.println("MQTT Memory not allocated!!!");
   }
-  if (m_useFlashStorage)
+  if (m_chattyCathy)
   {
-    if (m_chattyCathy)
-    {
-      Serial.println("Reading creds.txt file");
-      Serial.println("    Data:");
-    }
-    LittleFS.begin();
-    File file = LittleFS.open("/creds.txt", "r");
-    if (file) 
-    {
-        String lines[9];
-        String data = file.readString();
-        int startPos = 0;
-        int stopPos = 0;
-        for (int ii = 0; ii < 9; ++ii)
-        {
-          startPos = data.indexOf("{") + 1;
-          stopPos = data.indexOf("}");
-          lines[ii] = data.substring(startPos,stopPos);
-          if (m_chattyCathy)
-          {
-            Serial.print("        ");
-            Serial.println(lines[ii]);
-          }
-          data = data.substring(stopPos + 1);
-        }
-        m_ssid               = lines[0];
-        m_wifiPassword       = lines[1];
-        m_mqttServer         = lines[2];
-        m_mqttUsername       = lines[3];
-        m_mqttPassword       = lines[4];
-        m_box                = lines[5];
-        m_trayType           = lines[6];
-        m_trayName           = lines[7];
-        m_cubeType           = lines[8];
-        file.close();
-    }
-    else
-    {
-      if (m_chattyCathy) Serial.println("file open failed");
-    }
+    Serial.println(" ");
+    Serial.println("Reading key file");
+  }
+  LittleFS.begin();
+
+  File keyFile = LittleFS.open("/pubkey", "r");
+
+  if (!keyFile) 
+  {
+    if (m_chattyCathy) Serial.println("    Cannot open /pubkey.");
   }
   else
   {
-    if (m_chattyCathy) Serial.println("    Writing creds.txt file");
-    LittleFS.begin();
-    File file = LittleFS.open("/creds.txt", "w");
-    if (file) 
+    String keyPem = keyFile.readString();
+    keyFile.close();
+
+    if (keyPem.length() == 0)
     {
-      String line = "";
-      line = "{" + m_ssid + "}";
-      file.println(line);
-      line = "{" + m_wifiPassword + "}";
-      file.println(line);
-      line = "{" + m_mqttServer + "}";
-      file.println(line);
-      line = "{" + m_mqttUsername + "}";
-      file.println(line);
-      line = "{" + m_mqttPassword + "}";
-      file.println(line);
-      line = "{" + m_box + "}";
-      file.println(line);
-      line = "{" + m_trayType + "}";
-      file.println(line);
-      line = "{" + m_trayName + "}";
-      file.println(line);
-      line = "{" + m_cubeType + "}";
-      file.println(line);
-      file.println("");
-      file.println("");
-      file.println("");
-      file.close();
-      if (m_chattyCathy) 
-      {
-        Serial.println("    File writing complete.");
-      }
+      if (m_chattyCathy) Serial.println("    /pubkey is empty.");
     }
     else
     {
-      if (m_chattyCathy) 
-      {
-        Serial.println("    File failed to open.");
-      }
+      brokerKey = new BearSSL::PublicKey(keyPem.c_str());
+      secureClient.setKnownKey(brokerKey);
+      if (m_chattyCathy) Serial.println("    Loaded /pubkey into secureClient.");
     }
-}
+  }
+
+  if (m_chattyCathy)
+  {
+    Serial.println(" ");
+    Serial.println("Reading creds.txt file");
+    Serial.println("    Data:");
+  }
+  File file = LittleFS.open("/creds.txt", "r");
+  if (file) 
+  {
+      String lines[9];
+      String data = file.readString();
+      int startPos = 0;
+      int stopPos = 0;
+      for (int ii = 0; ii < 9; ++ii)
+      {
+        startPos = data.indexOf("{") + 1;
+        stopPos = data.indexOf("}");
+        lines[ii] = data.substring(startPos,stopPos);
+        if (m_chattyCathy)
+        {
+          Serial.print("        ");
+          Serial.println(lines[ii]);
+        }
+        data = data.substring(stopPos + 1);
+      }
+      m_ssid               = lines[0];
+      m_wifiPassword       = lines[1];
+      m_mqttServer         = lines[2];
+      m_mqttUsername       = lines[3];
+      m_mqttPassword       = lines[4];
+      m_box                = lines[5];
+      m_trayType           = lines[6];
+      m_trayName           = lines[7];
+      m_cubeType           = lines[8];
+      file.close();
+  }
+  else
+  {
+    if (m_chattyCathy) Serial.println("file open failed");
+  }
+
 
   m_mqttSubscribeTopic = m_box + "/" + m_cubeType + "/" + m_trayType + "/" + m_trayName + "/setting";
   m_mqttPublishTopic   = m_box + "/" + m_cubeType + "/" + m_trayType + "/" + m_trayName + "/reading";
@@ -181,6 +168,33 @@ void BlinkyPicoWMqtt::begin(int chattyCathy, int commLEDPin, int resetButtonPin,
     Serial.println(m_mqttSubscribeTopic);
     Serial.println("");
   }
+
+  m_mqttReady = false;
+
+  if (m_cubeType == "cube")
+  {
+    m_pmqttClient->setClient(g_wifiClient);
+    m_mqttPort = 1883;
+    m_mqttReady = true;
+  }
+  else if (m_cubeType == "blinky-hub")
+  {
+    if (brokerKey != nullptr)
+    {
+      m_pmqttClient->setClient(secureClient);
+      m_mqttPort = 8883;
+      m_mqttReady = true;
+    }
+    else if (m_chattyCathy)
+    {
+      Serial.println("MQTT stopped: public key was not loaded.");
+    }
+  }
+  else if (m_chattyCathy)
+  {
+    Serial.println("MQTT stopped: unknown cube type.");
+  }
+
   m_pmqttClient->setServer(m_mqttServer.c_str(),m_mqttPort);
   m_pmqttClient->setCallback (mqttSubscribe);
   m_pmqttClient->setKeepAlive(m_mqttKeepAlive);
@@ -193,12 +207,6 @@ void BlinkyPicoWMqtt::begin(int chattyCathy, int commLEDPin, int resetButtonPin,
 void BlinkyPicoWMqtt::resetButtonPressed()
 {
   if (m_wifiAccessPointMode) return;
-  if (!m_useFlashStorage)
-  {
-    if (m_chattyCathy)  Serial.println("Rebooting...");
-    delay(1000);
-    rp2040.reboot();
-  }
   setCommLEDPin(true);
   WiFi.disconnect();
   WiFi.mode(WIFI_AP);
@@ -351,18 +359,23 @@ void BlinkyPicoWMqtt::setup_wifi()
       Serial.println(m_mqttDataHeader.deviceMac[5],HEX);
       Serial.println("");
     }
-    checkMqttConnection();    
-
+    
+    checkMqttConnection();     
   }
   else
   {
     if (m_chattyCathy)  Serial.println("Too many wifi attempts. Rebooting...");
     delay(1000);
-    rp2040.reboot();
+   rp2040.reboot();
   }
 }
 void BlinkyPicoWMqtt::checkMqttConnection() 
 {
+  if (!m_mqttReady)
+  {
+    m_mqttConnected = false;
+    return;
+  }
   boolean connected = m_pmqttClient->connected();
   if (connected) 
   {
@@ -556,6 +569,11 @@ void BlinkyPicoWMqtt::loop()
     setup_wifi();
 //    return;
   }
+  if (!m_mqttReady)
+  {
+    delay(1);
+    return;
+  }  
   checkMqttConnection();
   m_pmqttClient->loop();
   if (m_cubeHasDataToRead)
@@ -774,89 +792,67 @@ void BlinkyPicoWMqtt::serveWebPage()
 //    if (m_chattyCathy) Serial.print("    Returned header: ");
 //    if (m_chattyCathy) Serial.println(header);
     if (header.indexOf("Upgrade-Insecure-Requests: 1") < 0) return;
-    
-    client.println("HTTP/1.1 200 OK");
-    client.println("Content-Type: text/html");
-    client.println("Connection: close");  // the connection will be closed after completion of the response
-    client.println();
-    client.println("<!DOCTYPE HTML>");
-    client.println("<html><head><title>Blinky-Lite Credentials</title><style>");
-    client.println("body{background-color: #083357 !important;font-family: Arial;}");
-    client.println(".labeltext{color: white;font-size:250%;}");
-    client.println(".formtext{color: black;font-size:250%;}");
-    client.println(".cell{padding-bottom:25px;}");
-    client.println("</style></head><body>");
-    client.println("<h1 style=\"color:white;font-size:300%;text-align: center;\">Blinky-Lite Credentials</h1><hr><div>");
-    client.println("<form action=\"/disconnected\" method=\"POST\">");
-    client.println("<table align=\"center\">");
-    
-    client.println("<tr>");
-    client.println("<td class=\"cell\"><label for=\"ssid\" class=\"labeltext\">SSID</label></td>");
-    String tag = "<td class=\"cell\"><input name=\"ssid\" id=\"ssid\" type=\"text\" value=\"" + m_ssid + "\" class=\"formtext\"/></td>";
-    client.println(tag.c_str());
-    client.println("</tr>");
-    
-    client.println("<tr>");
-    client.println("<td class=\"cell\"><label for=\"pass\" class=\"labeltext\">Wifi Password</label></td>");
-    tag = "<td class=\"cell\"><input name=\"pass\" id=\"pass\" type=\"password\" value=\"" + m_wifiPassword + "\" class=\"formtext\"/></td>";
-    client.println(tag.c_str());
-    client.println("</tr>");
-    
-    client.println("<tr>");
-    client.println("<td class=\"cell\"><label for=\"serv\" class=\"labeltext\">MQTT Server</label></td>");
-    tag = "<td class=\"cell\"><input name=\"serv\" id=\"serv\" type=\"text\" value=\"" + m_mqttServer + "\" class=\"formtext\"/></td>";
-    client.println(tag.c_str());
-    client.println("</tr>");
-    
-    client.println("<tr>");
-    client.println("<td class=\"cell\"><label for=\"unam\" class=\"labeltext\">MQTT Username</label></td>");
-    tag = "<td class=\"cell\"><input name=\"unam\" id=\"unam\" type=\"text\" value=\"" + m_mqttUsername + "\" class=\"formtext\"/></td>";
-    client.println(tag.c_str());
-    client.println("</tr>");
-    
-    client.println("<tr>");
-    client.println("<td class=\"cell\"><label for=\"mpas\" class=\"labeltext\">MQTT Password</label></td>");
-    tag = "<td class=\"cell\"><input name=\"mpas\" id=\"mpas\" type=\"password\" value=\"" + m_mqttPassword + "\" class=\"formtext\"/></td>";
-    client.println(tag.c_str());
-    client.println("</tr>");
-   
-    client.println("<tr>");
-    client.println("<td class=\"cell\"><label for=\"bbox\" class=\"labeltext\">Box</label></td>");
-    tag = "<td class=\"cell\"><input name=\"bbox\" id=\"bbox\" type=\"text\" value=\"" + m_box + "\" class=\"formtext\"/></td>";
-    client.println(tag.c_str());
-    client.println("</tr>");
+    File page = LittleFS.open("/setup.html", "r");
 
-    client.println("<tr>");
-    client.println("<td class=\"cell\"><label for=\"tryt\" class=\"labeltext\">Tray Type</label></td>");
-    tag = "<td class=\"cell\"><input name=\"tryt\" id=\"tryt\" type=\"text\" value=\"" + m_trayType + "\" class=\"formtext\"/></td>";
-    client.println(tag.c_str());
-    client.println("</tr>");
-      
-    client.println("<tr>");
-    client.println("<td class=\"cell\"><label for=\"tryn\" class=\"labeltext\">Tray Name</label></td>");
-    tag = "<td class=\"cell\"><input name=\"tryn\" id=\"tryn\" type=\"text\" value=\"" + m_trayName + "\" class=\"formtext\"/></td>";
-    client.println(tag.c_str());
-    client.println("</tr>");
-      
-    client.println("<tr>");
-    client.println("<td class=\"cell\"><label for=\"cube\" class=\"labeltext\">Cube Type</label></td>");
-    tag = "<td class=\"cell\"><input name=\"cube\" id=\"cube\" type=\"text\" value=\"" + m_cubeType + "\" class=\"formtext\"/></td>";
-    client.println(tag.c_str());
-    client.println("</tr>");
-    
-    client.println("<tr>");
-    client.println("<td></td>");
-    client.println("<td><input type=\"submit\" class=\"formtext\"/></td>");
-    client.println("</tr>");
-    client.println("</table>");
-    client.println("</form>");
-    client.println("</div>");
-    client.println("</body></html>");
-    m_webPageRead = false;
-    m_webPageServed = true;
-    rp2040.wdt_reset();;
-    delay(100);
-    client.stop();
+    if (page)
+    {
+      // Escape values before placing them inside HTML attributes.
+      auto escapeAttribute = [](String value) -> String {
+        value.replace("&", "&amp;");
+        value.replace("\"", "&quot;");
+        value.replace("<", "&lt;");
+        value.replace(">", "&gt;");
+        value.replace("'", "&#39;");
+        return value;
+      };
+
+      client.println("HTTP/1.1 200 OK");
+      client.println("Content-Type: text/html; charset=utf-8");
+      client.println("Connection: close");
+      client.println();
+
+      while (page.available())
+      {
+        String line = page.readStringUntil('\n');
+
+        // The supplied template has at most one placeholder per line.
+        if (line.indexOf("{{SSID}}") >= 0)
+          line.replace("{{SSID}}", escapeAttribute(m_ssid));
+        else if (line.indexOf("{{PASS}}") >= 0)
+          line.replace("{{PASS}}", escapeAttribute(m_wifiPassword));
+        else if (line.indexOf("{{SERV}}") >= 0)
+          line.replace("{{SERV}}", escapeAttribute(m_mqttServer));
+        else if (line.indexOf("{{UNAM}}") >= 0)
+          line.replace("{{UNAM}}", escapeAttribute(m_mqttUsername));
+        else if (line.indexOf("{{MPAS}}") >= 0)
+          line.replace("{{MPAS}}", escapeAttribute(m_mqttPassword));
+        else if (line.indexOf("{{BBOX}}") >= 0)
+          line.replace("{{BBOX}}", escapeAttribute(m_box));
+        else if (line.indexOf("{{TRYT}}") >= 0)
+          line.replace("{{TRYT}}", escapeAttribute(m_trayType));
+        else if (line.indexOf("{{TRYN}}") >= 0)
+          line.replace("{{TRYN}}", escapeAttribute(m_trayName));
+        else if (line.indexOf("{{CUBE_UNKNOWN}}") >= 0)
+          line.replace("{{CUBE_UNKNOWN}}",
+                      (m_cubeType != "cube" && m_cubeType != "blinky-hub")
+                        ? "selected" : "");
+        else if (line.indexOf("{{CUBE_CUBE}}") >= 0)
+          line.replace("{{CUBE_CUBE}}",
+                      m_cubeType == "cube" ? "selected" : "");
+        else if (line.indexOf("{{CUBE_HUB}}") >= 0)
+          line.replace("{{CUBE_HUB}}",
+                      m_cubeType == "blinky-hub" ? "selected" : "");
+        client.println(line);
+      }
+
+      page.close();
+      m_webPageRead = false;
+      m_webPageServed = true;
+      rp2040.wdt_reset();
+      delay(100);
+      client.stop();
+      return;
+    }
   }
 }
 String BlinkyPicoWMqtt::replaceHtmlEscapeChar(String inString)
