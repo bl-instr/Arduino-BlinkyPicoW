@@ -22,8 +22,8 @@ extern WiFiClient g_wifiClient;
 #define MQTT_SOCKETTIMEOUT             4
 #define MQTT_PORT                   8883
 #define MQTT_RETRY                  3000
-#define ROUTER_DELAY                10000
-
+#define ROUTER_DELAY               10000
+#define AP_TIMEOUT_MS           300000UL  // 5 minutes
 struct BlinkyPicoWMqttDataHeader
 {
   uint8_t  state;
@@ -84,7 +84,8 @@ class BlinkyPicoWMqtt
     uint16_t                m_mqttSocketTimeout = MQTT_SOCKETTIMEOUT;
     int                     m_mqttPort = MQTT_PORT;
     int                     m_routerDelay = ROUTER_DELAY;
-    
+    unsigned long           m_apStartTime = 0;
+
     void            setCommLEDPin(boolean ledState){m_commLEDState = ledState;digitalWrite(m_commLEDPin, m_commLEDState);};
     void            resetButtonPressed();
     void            setup_wifi();

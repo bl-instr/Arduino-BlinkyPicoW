@@ -223,6 +223,7 @@ void BlinkyPicoWMqtt::resetButtonPressed()
   }
   m_wifiServer = new WiFiServer(80);
   m_wifiAccessPointMode = true;
+  m_apStartTime = millis();
   m_wifiServer->begin();
   m_webPageServed = false;
   m_webPageRead = false;
@@ -517,6 +518,12 @@ void BlinkyPicoWMqtt::loop()
   if (m_wifiAccessPointMode)
   {
     setCommLEDPin(true);
+    if ((unsigned long)(millis() - m_apStartTime) >= AP_TIMEOUT_MS)
+    {
+      if (m_chattyCathy) Serial.println("Setup timed out. Rebooting...");
+      rp2040.reboot();
+      return;
+    }
     serveWebPage();
     readWebPage();
     rp2040.wdt_reset();;
@@ -635,134 +642,421 @@ void BlinkyPicoWMqtt::loop()
 }
 void BlinkyPicoWMqtt::readWebPage()
 {
-  if (!m_webPageServed) return;
-  if (m_webPageRead) return;
+  if (!m_webPageServed || m_webPageRead) return;
+
   WiFiClient client = m_wifiServer->accept();
+  if (!client) return;
 
-  if (client) 
+  const unsigned long requestTimeoutMs = 10000UL;
+  const size_t maxHeaderBytes = 2048;
+  const size_t maxBodyBytes = 2048;
+  unsigned long requestStart = millis();
+
+  // Read a byte, allowing for gaps between network packets.
+  auto readByte = [&](char &out) -> bool
   {
-    String header = "";
-    while (client.connected() && !m_webPageRead) 
+    while (true)
     {
-      rp2040.wdt_reset();;
-      if (client.available()) 
-      {
-        char c = client.read();
-        header.concat(c);
-      }
-      else
-      {
-        break;
-      }
-    }
-    if (header.indexOf("POST") >= 0)
-    {
-      String data = header.substring(header.indexOf("ssid="),header.length());
-      m_ssid               = replaceHtmlEscapeChar(data.substring(5,data.indexOf("&pass=")));
-      m_ssid.replace('+', ' ');
-      m_wifiPassword       = replaceHtmlEscapeChar(data.substring(data.indexOf("&pass=")  + 6,data.indexOf("&serv=")));
-      m_mqttServer         = replaceHtmlEscapeChar(data.substring(data.indexOf("&serv=")  + 6,data.indexOf("&unam=")));
-      m_mqttUsername       = replaceHtmlEscapeChar(data.substring(data.indexOf("&unam=")  + 6,data.indexOf("&mpas=")));
-      m_mqttPassword       = replaceHtmlEscapeChar(data.substring(data.indexOf("&mpas=")  + 6,data.indexOf("&bbox=")));
-      m_box                = replaceHtmlEscapeChar(data.substring(data.indexOf("&bbox=")  + 6,data.indexOf("&tryt=")));
-      m_trayType           = replaceHtmlEscapeChar(data.substring(data.indexOf("&tryt=")  + 6,data.indexOf("&tryn=")));
-      m_trayName           = replaceHtmlEscapeChar(data.substring(data.indexOf("&tryn=")  + 6,data.indexOf("&cube=")));
-      m_cubeType           = replaceHtmlEscapeChar(data.substring(data.indexOf("&cube=")  + 6,data.length()));
-      m_mqttSubscribeTopic = m_box + "/" + m_cubeType + "/" + m_trayType + "/" + m_trayName + "/setting";
-      m_mqttPublishTopic   = m_box + "/" + m_cubeType + "/" + m_trayType + "/" + m_trayName + "/reading";
-      if (m_chattyCathy)
-      {
-        Serial.println("    Reading returned web form.");
-        Serial.println("");
-        Serial.print("    m_ssid:             ");
-        Serial.println(m_ssid);
-        Serial.print("    wifiPassword:       ");
-        Serial.println(m_wifiPassword);
-        Serial.print("    mqttServer:         ");
-        Serial.println(m_mqttServer);
-        Serial.print("    mqttUsername:       ");
-        Serial.println(m_mqttUsername);
-        Serial.print("    mqttPassword:       ");
-        Serial.println(m_mqttPassword);
-        Serial.print("    trayType:           ");
-        Serial.println(m_trayType);
-        Serial.print("    trayName:           ");
-        Serial.println(m_trayName);
-        Serial.print("    cubeType            ");
-        Serial.println(m_cubeType);
-        Serial.print("    mqttPublishTopic:   ");
-        Serial.println(m_mqttPublishTopic);
-        Serial.print("    mqttSubscribeTopic: ");
-        Serial.println(m_mqttSubscribeTopic);
-        Serial.println("");
-      }
-      client.println("HTTP/1.1 200 OK");
-      client.println("Content-Type: text/html");
-      client.println("Connection: close");  // the connection will be closed after completion of the response
-      client.println();
-      client.println("<!DOCTYPE HTML>");
-      client.println("<html><head><title>Blinky-Lite Credentials</title><style>");
-      client.println("body{background-color: #083357 !important;font-family: Arial;}");
-      client.println(".labeltext{color: white;font-size:250%;}");
-      client.println(".formtext{color: black;font-size:250%;}");
-      client.println(".cell{padding-bottom:25px;}");
-      client.println("</style></head><body>");
-      client.println("<h1 style=\"color:white;font-size:300%;text-align: center;\">Blinky-Lite Credentials</h1><hr><div>");
-      client.println("<div>");
-      client.println("<h1 style=\"color:yellow;font-size:300%;text-align: center;\">Accepted</h1><div>");
-      client.println("</div>");
-      client.println("</body></html>");
-      m_webPageRead = true;
-    }
-    rp2040.wdt_reset();;
-    delay(100);
-    client.stop();
-    if (m_webPageRead)
-    {
-      m_wifiAccessPointMode = false;
-      WiFi.disconnect();
-      if (m_chattyCathy) Serial.println("    Writing creds.txt file");
-      File file = LittleFS.open("/creds.txt", "w");
-      if (file) 
-      {
-        String line = "";
-        line = "{" + m_ssid + "}";
-        file.println(line);
-        line = "{" + m_wifiPassword + "}";
-        file.println(line);
-        line = "{" + m_mqttServer + "}";
-        file.println(line);
-        line = "{" + m_mqttUsername + "}";
-        file.println(line);
-        line = "{" + m_mqttPassword + "}";
-        file.println(line);
-        line = "{" + m_box + "}";
-        file.println(line);
-        line = "{" + m_trayType + "}";
-        file.println(line);
-        line = "{" + m_trayName + "}";
-        file.println(line);
-        line = "{" + m_cubeType + "}";
-        file.println(line);
-        file.println("");
-        file.println("");
-        file.println("");
-        file.close();
-      }
-      else
-      {
-        if (m_chattyCathy) Serial.println("    File open failed");
-      }
-      if (m_chattyCathy) 
-      {
-        Serial.println("    File writing complete.");
-        Serial.println("    Rebooting");
-      }
-      rp2040.reboot();
+      rp2040.wdt_reset();
 
+      if ((unsigned long)(millis() - m_apStartTime) >= AP_TIMEOUT_MS)
+        return false;
+
+      if ((unsigned long)(millis() - requestStart) >= requestTimeoutMs)
+        return false;
+
+      if (client.available())
+      {
+        int value = client.read();
+        if (value >= 0)
+        {
+          out = (char)value;
+          return true;
+        }
+      }
+      else if (!client.connected())
+      {
+        return false;
+      }
+
+      delay(1);
+    }
+  };
+
+  auto rejectRequest = [&]()
+  {
+    client.println("HTTP/1.1 400 Bad Request");
+    client.println("Content-Type: text/plain");
+    client.println("Connection: close");
+    client.println();
+    client.println("Invalid or incomplete request. Please try again.");
+    client.stop();
+  };
+
+  // Read the complete HTTP headers.
+  String header = "";
+  bool headersComplete = false;
+  char c;
+
+  while (header.length() < maxHeaderBytes && readByte(c))
+  {
+    header += c;
+
+    if (header.endsWith("\r\n\r\n"))
+    {
+      headersComplete = true;
+      break;
     }
   }
+
+  if (!headersComplete || !header.startsWith("POST /disconnected "))
+  {
+    rejectRequest();
+    return;
+  }
+
+  // Locate Content-Length. HTTP header names are case-insensitive.
+  String lowerHeader = header;
+  lowerHeader.toLowerCase();
+
+  int lengthStart = lowerHeader.indexOf("\r\ncontent-length:");
+  if (lengthStart < 0)
+  {
+    rejectRequest();
+    return;
+  }
+
+  lengthStart += 17; // Length of "\r\ncontent-length:"
+  int lengthEnd = lowerHeader.indexOf("\r\n", lengthStart);
+
+  if (lengthEnd < 0 ||
+      lowerHeader.indexOf("\r\ncontent-length:", lengthEnd) >= 0)
+  {
+    rejectRequest();
+    return;
+  }
+
+  String lengthText = lowerHeader.substring(lengthStart, lengthEnd);
+  lengthText.trim();
+
+  if (lengthText.length() == 0)
+  {
+    rejectRequest();
+    return;
+  }
+
+  size_t contentLength = 0;
+
+  for (size_t i = 0; i < lengthText.length(); ++i)
+  {
+    char digit = lengthText.charAt(i);
+
+    if (digit < '0' || digit > '9')
+    {
+      rejectRequest();
+      return;
+    }
+
+    // Check the limit before multiplying, avoiding integer overflow.
+    unsigned int number = digit - '0';
+
+    if (contentLength > (maxBodyBytes - number) / 10)
+    {
+      rejectRequest();
+      return;
+    }
+
+    contentLength = contentLength * 10 + number;
+  }
+
+  if (contentLength == 0)
+  {
+    rejectRequest();
+    return;
+  }
+
+  // Read exactly the number of body bytes declared by the browser.
+  String data = "";
+
+  while (data.length() < contentLength)
+  {
+    if (!readByte(c))
+    {
+      rejectRequest();
+      return;
+    }
+
+    data += c;
+  }
+
+  // Decode application/x-www-form-urlencoded values.
+  auto decodeValue = [](const String &encoded, String &decoded) -> bool
+  {
+    decoded = "";
+
+    for (size_t i = 0; i < encoded.length(); ++i)
+    {
+      char ch = encoded.charAt(i);
+
+      if (ch == '+')
+      {
+        decoded += ' ';
+      }
+      else if (ch == '%')
+      {
+        if (i + 2 >= encoded.length()) return false;
+
+        auto hexValue = [](char h) -> int
+        {
+          if (h >= '0' && h <= '9') return h - '0';
+          if (h >= 'A' && h <= 'F') return h - 'A' + 10;
+          if (h >= 'a' && h <= 'f') return h - 'a' + 10;
+          return -1;
+        };
+
+        int high = hexValue(encoded.charAt(i + 1));
+        int low = hexValue(encoded.charAt(i + 2));
+
+        if (high < 0 || low < 0) return false;
+
+        char decodedChar = (char)((high << 4) | low);
+        if (decodedChar == '\0') return false;
+
+        decoded += decodedChar;
+        i += 2;
+      }
+      else
+      {
+        decoded += ch;
+      }
+    }
+
+    return true;
+  };
+
+  // Find a field by name. Reject duplicate instances of the field.
+  auto getField = [&](const char *name, String &value) -> bool
+  {
+    bool found = false;
+    int start = 0;
+
+    while (start < (int)data.length())
+    {
+      int end = data.indexOf('&', start);
+      if (end < 0) end = data.length();
+
+      int equals = data.indexOf('=', start);
+
+      if (equals >= start && equals < end &&
+          data.substring(start, equals) == name)
+      {
+        if (found ||
+            !decodeValue(data.substring(equals + 1, end), value))
+        {
+          return false;
+        }
+
+        found = true;
+      }
+
+      start = end + 1;
+    }
+
+    return found;
+  };
+
+  // Parse into temporary variables before changing any settings.
+  String newSsid;
+  String newWifiPassword;
+  String newBox;
+
+  String newServer;
+  String newUsername;
+  String newMqttPassword;
+  String newTrayType;
+  String newTrayName;
+
+  bool valid =
+    getField("ssid", newSsid) &&
+    getField("pass", newWifiPassword) &&
+    getField("bbox", newBox);
+
+  if (m_cubeType == "cube")
+  {
+    valid = valid &&
+      getField("serv", newServer) &&
+      getField("unam", newUsername) &&
+      getField("mpas", newMqttPassword) &&
+      getField("tryt", newTrayType) &&
+      getField("tryn", newTrayName);
+  }
+  else if (m_cubeType != "blinky-hub")
+  {
+    valid = false;
+  }
+
+  // These characters would interfere with the creds.txt format.
+  auto safeForFile = [](const String &value) -> bool
+  {
+    return value.indexOf('{') < 0 &&
+           value.indexOf('}') < 0 &&
+           value.indexOf('\r') < 0 &&
+           value.indexOf('\n') < 0;
+  };
+
+  // Box, tray type, and tray name must each be one MQTT topic level.
+  auto safeTopicLevel = [&](const String &value) -> bool
+  {
+    return value.length() > 0 &&
+           safeForFile(value) &&
+           value.indexOf('/') < 0 &&
+           value.indexOf('+') < 0 &&
+           value.indexOf('#') < 0;
+  };
+
+  valid = valid &&
+    newSsid.length() > 0 &&
+    safeForFile(newSsid) &&
+    safeForFile(newWifiPassword) &&
+    safeTopicLevel(newBox);
+
+  if (m_cubeType == "cube")
+  {
+    valid = valid &&
+      newServer.length() > 0 &&
+      safeForFile(newServer) &&
+      safeForFile(newUsername) &&
+      safeForFile(newMqttPassword) &&
+      safeTopicLevel(newTrayType) &&
+      safeTopicLevel(newTrayName);
+  }
+
+  if (!valid)
+  {
+    rejectRequest();
+    return;
+  }
+
+  // For a hub, preserve the factory-provisioned values.
+  if (m_cubeType == "blinky-hub")
+  {
+    newServer = m_mqttServer;
+    newUsername = m_mqttUsername;
+    newMqttPassword = m_mqttPassword;
+    newTrayType = m_trayType;
+    newTrayName = m_trayName;
+  }
+
+  // Write a temporary file first, so an incomplete request or a failed
+  // write does not immediately overwrite the existing credentials.
+  const char *tempPath = "/creds.tmp";
+  LittleFS.remove(tempPath);
+
+  File file = LittleFS.open(tempPath, "w");
+  if (!file)
+  {
+    client.println("HTTP/1.1 500 Internal Server Error");
+    client.println("Content-Type: text/plain");
+    client.println("Connection: close");
+    client.println();
+    client.println("Could not open temporary credentials file.");
+    client.stop();
+    return;
+  }
+
+  bool writeOK = true;
+
+  auto writeValue = [&](const String &value)
+  {
+    String line = "{" + value + "}";
+    if (file.println(line) != line.length() + 2)
+      writeOK = false;
+  };
+
+  writeValue(newSsid);
+  writeValue(newWifiPassword);
+  writeValue(newServer);
+  writeValue(newUsername);
+  writeValue(newMqttPassword);
+  writeValue(newBox);
+  writeValue(newTrayType);
+  writeValue(newTrayName);
+  writeValue(m_cubeType);
+
+  file.flush();
+  file.close();
+
+  if (!writeOK)
+  {
+    LittleFS.remove(tempPath);
+    client.println("HTTP/1.1 500 Internal Server Error");
+    client.println("Content-Type: text/plain");
+    client.println("Connection: close");
+    client.println();
+    client.println("Could not write credentials.");
+    client.stop();
+    return;
+  }
+
+  // Replace the existing credentials file with the completed file.
+  if (!LittleFS.rename(tempPath, "/creds.txt"))
+  {
+    LittleFS.remove(tempPath);
+    client.println("HTTP/1.1 500 Internal Server Error");
+    client.println("Content-Type: text/plain");
+    client.println("Connection: close");
+    client.println();
+    client.println("Could not save credentials.");
+    client.stop();
+    return;
+  }
+
+  m_ssid = newSsid;
+  m_wifiPassword = newWifiPassword;
+  m_mqttServer = newServer;
+  m_mqttUsername = newUsername;
+  m_mqttPassword = newMqttPassword;
+  m_box = newBox;
+  m_trayType = newTrayType;
+  m_trayName = newTrayName;
+
+  m_mqttSubscribeTopic =
+    m_box + "/" + m_cubeType + "/" + m_trayType + "/" +
+    m_trayName + "/setting";
+
+  m_mqttPublishTopic =
+    m_box + "/" + m_cubeType + "/" + m_trayType + "/" +
+    m_trayName + "/reading";
+
+  if (m_chattyCathy)
+  {
+    Serial.println("Credentials saved. Rebooting.");
+  }
+
+  client.println("HTTP/1.1 200 OK");
+  client.println("Content-Type: text/html; charset=utf-8");
+  client.println("Connection: close");
+  client.println();
+  client.println("<!DOCTYPE html>");
+  client.println("<html><head><title>Blinky-Lite Credentials</title>");
+  client.println("<style>");
+  client.println("body{background-color:#083357;font-family:Arial;}");
+  client.println("h1{color:white;font-size:300%;text-align:center;}");
+  client.println("</style></head><body>");
+  client.println("<h1>Blinky-Lite Credentials</h1><hr>");
+  client.println("<h1>Accepted</h1>");
+  client.println("</body></html>");
+
+  m_webPageRead = true;
+  rp2040.wdt_reset();
+  delay(100);
+  client.stop();
+
+  m_wifiAccessPointMode = false;
+  WiFi.disconnect();
+  rp2040.reboot();
 }
+
 void BlinkyPicoWMqtt::serveWebPage()
 {
   if (m_webPageServed) return;
@@ -792,7 +1086,20 @@ void BlinkyPicoWMqtt::serveWebPage()
 //    if (m_chattyCathy) Serial.print("    Returned header: ");
 //    if (m_chattyCathy) Serial.println(header);
     if (header.indexOf("Upgrade-Insecure-Requests: 1") < 0) return;
-    File page = LittleFS.open("/setup.html", "r");
+
+    const char* pagePath = nullptr;
+
+    if (m_cubeType == "blinky-hub")
+      pagePath = "/setup-hub.html";
+    else if (m_cubeType == "cube")
+      pagePath = "/setup.html";
+    else
+    {
+      client.stop();
+      return;
+    }
+
+    File page = LittleFS.open(pagePath, "r");
 
     if (page)
     {
