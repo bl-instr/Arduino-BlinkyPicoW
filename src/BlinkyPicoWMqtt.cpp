@@ -889,8 +889,8 @@ void BlinkyPicoWMqtt::readWebPage()
   String newServer;
   String newUsername;
   String newMqttPassword;
-  String newTrayType;
-  String newTrayName;
+  String newTrayType = m_trayType;
+  String newTrayName = m_trayName;
 
   bool valid =
     getField("ssid", newSsid) &&
@@ -902,9 +902,7 @@ void BlinkyPicoWMqtt::readWebPage()
     valid = valid &&
       getField("serv", newServer) &&
       getField("unam", newUsername) &&
-      getField("mpas", newMqttPassword) &&
-      getField("tryt", newTrayType) &&
-      getField("tryn", newTrayName);
+      getField("mpas", newMqttPassword);
   }
   else if (m_cubeType != "blinky-hub")
   {
