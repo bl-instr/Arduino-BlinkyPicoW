@@ -1,4 +1,4 @@
-#include "Arduino.h"
+#include <ArduinoJson.h>
 #include "BlinkyPicoWMqtt.h"
 BearSSL::WiFiClientSecure secureClient;
 BearSSL::PublicKey* brokerKey = nullptr;
@@ -102,42 +102,62 @@ void BlinkyPicoWMqtt::begin(int chattyCathy, int commLEDPin, int resetButtonPin,
   if (m_chattyCathy)
   {
     Serial.println(" ");
-    Serial.println("Reading creds.txt file");
+    Serial.println("Reading creds.json file");
     Serial.println("    Data:");
   }
-  File file = LittleFS.open("/creds.txt", "r");
-  if (file) 
+  
+  File file = LittleFS.open("/creds.json", "r");
+  JsonDocument credentials;
+  DeserializationError jsonError = deserializeJson(credentials, file);
+  if (file) file.close();
+
+  // Validate required fields and types.
+  bool credentialsValid =
+    !jsonError &&
+    !credentials.overflowed() &&
+    credentials["version"].is<int>() &&
+    credentials["version"].as<int>() == 1 &&
+    credentials["device_serial"].is<const char*>() &&
+    credentials["device_type"].is<const char*>() &&
+    credentials["box"].is<const char*>() &&
+    credentials["tray_type"].is<const char*>() &&
+    credentials["tray_name"].is<const char*>() &&
+    credentials["wifi"]["ssid"].is<const char*>() &&
+    credentials["wifi"]["password"].is<const char*>() &&
+    credentials["mqtt"]["server"].is<const char*>() &&
+    credentials["mqtt"]["username"].is<const char*>() &&
+    credentials["mqtt"]["password"].is<const char*>();
+
+  String deviceType = credentials["device_type"] | "";
+  credentialsValid = credentialsValid &&
+    (deviceType == "cube" || deviceType == "blinky-hub") &&
+    String(credentials["device_serial"] | "").length() > 0 &&
+    String(credentials["tray_type"] | "").length() > 0 &&
+    String(credentials["tray_name"] | "").length() > 0;
+
+  if (!credentialsValid)
   {
-      String lines[9];
-      String data = file.readString();
-      int startPos = 0;
-      int stopPos = 0;
-      for (int ii = 0; ii < 9; ++ii)
-      {
-        startPos = data.indexOf("{") + 1;
-        stopPos = data.indexOf("}");
-        lines[ii] = data.substring(startPos,stopPos);
-        if (m_chattyCathy)
-        {
-          Serial.print("        ");
-          Serial.println(lines[ii]);
-        }
-        data = data.substring(stopPos + 1);
-      }
-      m_ssid               = lines[0];
-      m_wifiPassword       = lines[1];
-      m_mqttServer         = lines[2];
-      m_mqttUsername       = lines[3];
-      m_mqttPassword       = lines[4];
-      m_box                = lines[5];
-      m_trayType           = lines[6];
-      m_trayName           = lines[7];
-      m_cubeType           = lines[8];
-      file.close();
+    if (m_chattyCathy)
+      Serial.println("Invalid or unreadable credentials JSON; MQTT disabled.");
+    m_mqttReady = false;
+    // Wait for the watchdog to reboot the Pico.
+    while (true)
+    {
+      delay(100);
+    }
   }
-  else
-  {
-    if (m_chattyCathy) Serial.println("file open failed");
+
+  m_deviceSerial = credentials["device_serial"].as<String>();
+  m_cubeType = deviceType;
+  m_box = credentials["box"].as<String>();
+  m_trayType = credentials["tray_type"].as<String>();
+  m_trayName = credentials["tray_name"].as<String>();
+  m_ssid = credentials["wifi"]["ssid"].as<String>();
+  m_wifiPassword = credentials["wifi"]["password"].as<String>();
+  m_mqttServer = credentials["mqtt"]["server"].as<String>();
+  m_mqttUsername = credentials["mqtt"]["username"].as<String>();
+  m_mqttPassword = credentials
+["mqtt"]["password"].as<String>(); {
   }
 
 
@@ -198,9 +218,7 @@ void BlinkyPicoWMqtt::begin(int chattyCathy, int commLEDPin, int resetButtonPin,
   m_pmqttClient->setServer(m_mqttServer.c_str(),m_mqttPort);
   m_pmqttClient->setCallback (mqttSubscribe);
   m_pmqttClient->setKeepAlive(m_mqttKeepAlive);
-  m_pmqttClient->setSocketTimeout(m_mqttSocketTimeout);
-
-  setup_wifi();
+  m_pmqttClient->setSocketTimeout(m_mqttSocketTimeout); if (m_ssid.length() == 0 || m_box.length() == 0 || m_mqttServer.length() == 0) { resetButtonPressed(); } else { setup_wifi();  }
   
   return;
 }
@@ -422,7 +440,6 @@ void BlinkyPicoWMqtt::checkMqttConnection()
       m_pmqttClient->subscribe(m_mqttSubscribeTopic.c_str());
       m_mqttConnected = true;
 //      m_pmqttClient->publish(m_mqttPublishTopic.c_str(),"hello world");
- 
       return;
     }
     else
@@ -628,7 +645,6 @@ void BlinkyPicoWMqtt::loop()
     {
       if (m_chattyCathy) Serial.println("failed.");
     }
- 
   }
   if (m_commLEDState)
   {
@@ -895,7 +911,7 @@ void BlinkyPicoWMqtt::readWebPage()
     valid = false;
   }
 
-  // These characters would interfere with the creds.txt format.
+  // These characters would interfere with the creds.json format.
   auto safeForFile = [](const String &value) -> bool
   {
     return value.indexOf('{') < 0 &&
@@ -964,24 +980,24 @@ void BlinkyPicoWMqtt::readWebPage()
     return;
   }
 
-  bool writeOK = true;
+  
+  JsonDocument credentials;
+  credentials["version"] = 1;
+  credentials["device_serial"] = m_deviceSerial;
+  credentials["device_type"] = m_cubeType;
+  credentials["box"] = newBox;
+  credentials["tray_type"] = newTrayType;
+  credentials["tray_name"] = newTrayName;
+  credentials["wifi"]["ssid"] = newSsid;
+  credentials["wifi"]["password"] = newWifiPassword;
+  credentials["mqtt"]["server"] = newServer;
+  credentials["mqtt"]["username"] = newUsername;
+  credentials["mqtt"]["password"] = newMqttPassword;
 
-  auto writeValue = [&](const String &value)
-  {
-    String line = "{" + value + "}";
-    if (file.println(line) != line.length() + 2)
-      writeOK = false;
-  };
-
-  writeValue(newSsid);
-  writeValue(newWifiPassword);
-  writeValue(newServer);
-  writeValue(newUsername);
-  writeValue(newMqttPassword);
-  writeValue(newBox);
-  writeValue(newTrayType);
-  writeValue(newTrayName);
-  writeValue(m_cubeType);
+  size_t expectedBytes = measureJson(credentials);
+  bool writeOK = !credentials.overflowed() &&
+                 expectedBytes > 0 &&
+                 serializeJson(credentials, file) == expectedBytes;
 
   file.flush();
   file.close();
@@ -999,7 +1015,7 @@ void BlinkyPicoWMqtt::readWebPage()
   }
 
   // Replace the existing credentials file with the completed file.
-  if (!LittleFS.rename(tempPath, "/creds.txt"))
+  if (!LittleFS.rename(tempPath, "/creds.json"))
   {
     LittleFS.remove(tempPath);
     client.println("HTTP/1.1 500 Internal Server Error");
@@ -1289,7 +1305,3 @@ boolean BlinkyPicoWMqtt::isInitialized()
 {
     return !m_initSettings;
 }
-
-
-
-

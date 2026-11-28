@@ -66,7 +66,7 @@ class BlinkyPicoWMqtt
     String                  m_box = "box";
     String                  m_trayType = "trayType";
     String                  m_trayName = "trayName";
-    String                  m_cubeType = "";
+    String                  m_cubeType = "";    String                  m_deviceSerial = "";
     bool                    m_mqttReady = false;
 
     String                  m_mqttPublishTopic;
