@@ -114,10 +114,7 @@ void BlinkyPicoWMqtt::begin(int chattyCathy, int commLEDPin, int resetButtonPin,
   // Validate required fields and types.
   bool credentialsValid =
     !jsonError &&
-    !credentials.overflowed() &&
-    credentials["version"].is<int>() &&
-    credentials["version"].as<int>() == 1 &&
-    credentials["device_serial"].is<const char*>() &&
+    !credentials.overflowed() &&     credentials["device_serial"].is<const char*>() &&
     credentials["device_type"].is<const char*>() &&
     credentials["box"].is<const char*>() &&
     credentials["tray_type"].is<const char*>() &&
@@ -980,7 +977,7 @@ void BlinkyPicoWMqtt::readWebPage()
 
   
   JsonDocument credentials;
-  credentials["version"] = 1;
+  
   credentials["device_serial"] = m_deviceSerial;
   credentials["device_type"] = m_cubeType;
   credentials["box"] = newBox;
